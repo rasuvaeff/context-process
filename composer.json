@@ -25,7 +25,7 @@
     },
     "require": {
         "php": "8.3 - 8.6",
-        "rasuvaeff/context": "^0.3 || ^0.5",
+        "rasuvaeff/context": "^1.0",
         "symfony/process": "^7.1.7 || ^8.0.5"
     },
     "require-dev": {

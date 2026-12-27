@@ -20,7 +20,7 @@ running on after the caller gave up.
 ## Requirements
 
 - PHP 8.3+
-- `rasuvaeff/context` ^0.3
+- `rasuvaeff/context` ^1.0
 - `symfony/process` ^7.1.7 or ^8.0.5
 
 ## Installation
