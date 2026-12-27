@@ -31,12 +31,17 @@ composer require rasuvaeff/context-process
 
 ## Limitations
 
-- **Only the process itself gets the signal.** Pass the command as an argv
-  array (`new Process(['convert', $in, $out])`), not a shell string: with
-  `Process::fromShellCommandline()` the shell receives SIGTERM and its children
-  may keep running.
-- **The grace period is not bounded by the budget**: a process that handles
-  SIGTERM gets `$gracePeriod` seconds to clean up even after the deadline.
+- **Only the process itself is stopped; its children are not.** A command that
+  starts others and does not stop them on SIGTERM leaves them running, whether
+  it was given as an argv array or as a shell string. With
+  `Process::fromShellCommandline()` that is the usual case: the shell gets the
+  signal, the command it runs does not. Pass an argv array
+  (`new Process(['convert', $in, $out])`), start a shell script's last command
+  with `exec`, and stop background children in a `trap`.
+- **The grace period is not bounded by the budget**: a process that ignores
+  SIGTERM holds the call for up to `$gracePeriod` seconds after the deadline.
+  To fit both into the budget, see
+  [Keep the grace period inside the budget](#keep-the-grace-period-inside-the-budget).
 - **Termination is noticed within one poll interval** (`$pollInterval`,
   50 ms by default); a cancellation requested from a signal handler wakes the
   wait immediately. The wait starts at 1 ms and doubles up to `$pollInterval`,
@@ -77,6 +82,21 @@ try {
 The budget is not turned into the process's own timeout: symfony/process
 kills on timeout with no grace period, while the context's deadline goes
 through the same SIGTERM → grace → SIGKILL path as a cancellation.
+
+### Keep the grace period inside the budget
+
+Pass a context that ends `$gracePeriod` earlier: SIGTERM is sent while there is
+still time for SIGKILL.
+
+```php
+[$command] = $context->withReserve(2.0);
+
+ContextProcess::run($process, $command, gracePeriod: 2.0);
+```
+
+`ContextExpiredException` then comes from the shorter context. The call can
+still end a few milliseconds after the deadline of `$context`: reserve a little
+more than the grace period if the caller needs time to answer.
 
 ### Public API
 
