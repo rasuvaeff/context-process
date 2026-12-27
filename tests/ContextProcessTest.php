@@ -173,6 +173,65 @@ final class ContextProcessTest
         throw new \LogicException('an expiry was expected');
     }
 
+    public function aReserveKeepsTheGracePeriodInsideTheBudget(): void
+    {
+        $process = new Process(['sh', '-c', "trap '' TERM; echo ready; while :; do sleep 0.05; done"]);
+        [$context] = Context::background()->withTimeout(2.0);
+        [$command] = $context->withReserve(1.0);
+        $started = hrtime(as_number: true);
+
+        try {
+            ContextProcess::run($process, $command, gracePeriod: 0.4);
+        } catch (ContextExpiredException) {
+            // 2.0 s budget − 1.0 s reserve + 0.4 s grace: killed with time left.
+            Assert::true(hrtime(as_number: true) - $started >= 1_350_000_000);
+            Assert::false($process->isRunning());
+            Assert::false($context->isTerminated());
+
+            return;
+        }
+
+        throw new \LogicException('an expiry was expected');
+    }
+
+    /** Pins the documented limitation: stopping reaches the process, not what it started. */
+    #[DataProvider('commandWithChildProvider')]
+    public function onlyTheProcessItselfIsStopped(Process $process, bool $childSurvives): void
+    {
+        $output = '';
+        [$context] = Context::background()->withTimeout(0.5);
+
+        try {
+            ContextProcess::run($process, $context, static function (string $type, string $chunk) use (&$output): void {
+                $output .= $chunk;
+            });
+        } catch (ContextExpiredException) {
+            $child = (int) $output;
+            Assert::true($child > 0);
+
+            try {
+                Assert::same($this->runsAfterAMoment($child), $childSurvives);
+            } finally {
+                (new Process(['kill', '-9', (string) $child]))->run();
+            }
+
+            return;
+        }
+
+        throw new \LogicException('an expiry was expected');
+    }
+
+    public static function commandWithChildProvider(): iterable
+    {
+        yield 'argv array' => [new Process(['sh', '-c', 'sleep 20 >/dev/null 2>&1 & echo $!; wait']), true];
+        yield 'shell string' => [Process::fromShellCommandline("sh -c 'echo \$\$; exec sleep 20'; true"), true];
+        yield 'exec replaces the shell' => [new Process(['sh', '-c', 'echo $$; exec sleep 20']), false];
+        yield 'trap stops the child' => [
+            new Process(['sh', '-c', 'sleep 20 >/dev/null 2>&1 & child=$!; trap "kill $child; exit 0" TERM; echo $child; wait']),
+            false,
+        ];
+    }
+
     public function theProcessOwnTimeoutIsRethrownUnchanged(): void
     {
         $process = new Process(['sleep', '10']);
@@ -329,6 +388,15 @@ final class ContextProcessTest
         yield 'zero poll' => [1.0, 0.0, $poll];
         yield 'negative poll' => [1.0, -0.1, $poll];
         yield 'infinite poll' => [1.0, INF, $poll];
+    }
+
+    /** A stopped child may stay a zombie until init reaps it: that is not running. */
+    private function runsAfterAMoment(int $pid): bool
+    {
+        usleep(200_000);
+        $status = @file_get_contents("/proc/{$pid}/status");
+
+        return $status !== false && preg_match('/^State:\s+Z/m', $status) !== 1;
     }
 
     public function aZeroGracePeriodKillsAtOnce(): void

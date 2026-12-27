@@ -17,8 +17,10 @@ Namespace `Rasuvaeff\Context\Process\`. One entry point:
 ## Safety rules — verify these on every change
 
 1. **argv array, never a shell string.** `new Process(['convert', $in, $out])`.
-   With `Process::fromShellCommandline()` SIGTERM goes to the shell and its
-   children may keep running — and a shell string is an injection surface.
+   With `Process::fromShellCommandline()` SIGTERM goes to the shell, not to
+   the command it runs — and a shell string is an injection surface. An argv
+   array does not stop grandchildren either: a script must `exec` its last
+   command and stop its background children in a `trap`.
 2. **Pass the request/job context, not `Context::background()`** — otherwise
    there is no budget and nothing stops the process.
 3. **Do not also set `Process::setTimeout()` to the budget.** symfony/process
@@ -32,6 +34,8 @@ Namespace `Rasuvaeff\Context\Process\`. One entry point:
 5. **Choose `gracePeriod` for the tool**: it is not bounded by the budget —
    long enough for the tool to flush/clean up on SIGTERM, short enough for the
    worker's own shutdown grace (Kubernetes `terminationGracePeriodSeconds`).
+   To keep it inside the budget, run under
+   `$context->withReserve($gracePeriod)[0]`.
 6. **Keep `start()` under the cleanup.** symfony/process may read output and
    call the callback inside `start()`, after the child is open; a throwing
    callback must still stop the process, and once it threw it is not fed again

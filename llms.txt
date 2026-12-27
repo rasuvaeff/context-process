@@ -10,11 +10,13 @@ Requires `rasuvaeff/context` ^0.3, `symfony/process` ^7.1.7 || ^8.0.5.
 
 ## Rules
 
-- Pass the command as an argv array, never a shell string: only the process
-  itself receives SIGTERM.
+- Only the process itself is stopped, its children are not — with an argv array
+  too. Pass an argv array, never a shell string; in a shell script `exec` the
+  last command and stop background children in a `trap`.
 - Deadline or cancellation → the process is stopped (SIGTERM, SIGKILL after
   `gracePeriod`), then the context exception is rethrown. The grace period is
-  NOT bounded by the budget.
+  NOT bounded by the budget; to fit it in, run under
+  `$context->withReserve($gracePeriod)[0]`.
 - The budget is not converted into the process timeout (symfony kills on
   timeout with no grace); the process's own setTimeout()/setIdleTimeout() still
   work and their ProcessTimedOutException is rethrown unchanged.

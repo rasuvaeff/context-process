@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+- Docs: children of the stopped process keep running with an argv array too, not
+  only with a shell string; how to keep the grace period inside the budget with
+  `Context::withReserve()`.
+
 ## 0.1.4 — 2026-11-27
 
 - **Fixed:** a callback throwing inside `Process::start()` — symfony/process may
